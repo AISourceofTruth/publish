@@ -1,0 +1,68 @@
+# aisourceoftruth/publish: publish provenance records for build artifacts to
+# aisourceoftruth.com on every release, through the public front door.
+#
+# This directory is the source of the action. It stands alone (the SDK is
+# vendored in vendor/sdk.js by scripts/build-action.mjs) and is mirrored to the
+# standalone aisourceoftruth/publish repo for `uses: aisourceoftruth/publish@v1` with
+# scripts/mirror-action.mjs (pushing is an operator step). Until that repo
+# exists, copy the tree into your own repo and use it by path:
+#   node scripts/mirror-action.mjs --out <your repo>/.github/actions/aisot-publish
+#   uses: ./.github/actions/aisot-publish
+# (inside this repo: uses: ./packages/github-action)
+#
+# v1.1 roadmap (spec/sdk.md): keyless signing via CI OIDC identity (the
+# Sigstore/cosign pattern), zero key management.
+name: "aisot publish"
+description: "Publish AI provenance records to aisourceoftruth.com for build artifacts (signed, idempotent, via the public API)."
+branding:
+  icon: "check-circle"
+  color: "gray-dark"
+
+inputs:
+  paths:
+    description: "Newline-separated file globs (simple * wildcards) of artifacts to attest."
+    required: true
+  creator:
+    description: "Creator string recorded on each provenance record (defaults to the publisher id)."
+    required: false
+  model:
+    description: "Model string recorded on each provenance record."
+    required: false
+    default: "ci"
+  origin:
+    description: "Registry origin."
+    required: false
+    default: "https://aisourceoftruth.com"
+  key-id:
+    description: "Your registered signing key id (e.g. my-publisher#1). Prefer passing via secrets."
+    required: true
+  private-jwk:
+    description: "Your ES256 private JWK JSON (never leaves the runner). Pass via secrets."
+    required: true
+  client-id:
+    description: "OAuth client id from registration. Pass via secrets."
+    required: true
+  client-secret:
+    description: "OAuth client secret from registration. Pass via secrets."
+    required: true
+
+outputs:
+  records:
+    description: "JSON array of { path, digest, url } for every published record."
+    value: ${{ steps.publish.outputs.records }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: publish
+      shell: bash
+      env:
+        AISOT_ORIGIN: ${{ inputs.origin }}
+        AISOT_PATHS: ${{ inputs.paths }}
+        AISOT_CREATOR: ${{ inputs.creator }}
+        AISOT_MODEL: ${{ inputs.model }}
+        AISOT_KEY_ID: ${{ inputs.key-id }}
+        AISOT_PRIVATE_JWK: ${{ inputs.private-jwk }}
+        AISOT_CLIENT_ID: ${{ inputs.client-id }}
+        AISOT_CLIENT_SECRET: ${{ inputs.client-secret }}
+      run: node "${{ github.action_path }}/main.mjs"
